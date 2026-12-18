@@ -18,8 +18,13 @@ import uuid
 def file_hash(path):
     digest = hashlib.sha256()
     with open(path, 'rb') as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b''):
+        # Most release files are smaller than a pack. Avoid allocating a
+        # one-megabyte buffer on every read, including the final EOF probe.
+        size = 128 * 1024
+        while chunk := stream.read(size):
             digest.update(chunk)
+            if len(chunk) < size:
+                break
     return digest.hexdigest()
 
 
