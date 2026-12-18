@@ -154,6 +154,14 @@ class NightlyPublicationTests(unittest.TestCase):
         self.assertEqual(code,1)
         self.assertFalse(report['publish']['needed'])
 
+    def test_new_week_refreshes_scores_even_when_offline_without_new_intel(self):
+        fresh = {'build_id':'new','artifact_sha256':'a'*64,'release_directory_synced':True,
+                 'rating_week_end_ms':1}
+        _, report, _ = self.scenario(0, fresh, fresh, online=False)
+        self.assertTrue(report['build']['ok'])
+        self.assertIn('week_rollover', report['reasons'])
+        self.assertFalse(report['collect']['attempted'])
+
     def test_offline_direct_invocation_does_not_collect_build_or_publish(self):
         code, report, _ = self.scenario(0,None,online=False)
         self.assertEqual(code,0)

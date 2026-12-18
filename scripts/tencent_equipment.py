@@ -227,8 +227,17 @@ def refresh(cache, output, static, public, *, offline=False):
     augments = project_augments(raw, data, catalog, lambda aid: (public / 'assets/augments' / (aid + '.png')).is_file())
     if not offline:
         write_json(path, raw)
-    write_json(output / 'tencent-equipment.json', data)
-    write_json(output / 'tencent-augments.json', augments)
+    # Keep retrieval time for the last content change. A polling timestamp alone
+    # must not force a new site build.
+    for name, value in [('tencent-equipment.json', data), ('tencent-augments.json', augments)]:
+        target = output / name
+        try:
+            previous = json.loads(target.read_bytes())
+        except (OSError, ValueError):
+            previous = None
+        if isinstance(previous, dict) and {**previous, 'retrieved_at': value['retrieved_at']} == value:
+            continue
+        write_json(target, value)
     return {'ok': True, 'source': 'Tencent', 'heroes': len(data['heroes']),
             'available': sum(hero['available'] for hero in data['heroes']),
             'augment_pairs': sum(len(hero['augments']) for hero in augments['heroes']),

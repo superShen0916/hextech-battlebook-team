@@ -17,7 +17,6 @@ DATA_SCRIPTS = (
     'detail_bundle.py', 'inject_haido_ratings.py', 'inject_ranked_bounds.py',
     'build_recaps.py',
     'build_weekly.py', 'split_snapshot.py', 'release_inputs.py',
-    'tencent_equipment.py', 'sync_version_intel.py',
 )
 
 
@@ -56,12 +55,15 @@ def database_signature(path):
         'matches': 'match_key,payload_hash,stats_eligible,queue_id,game_mode,started_ms',
         'participants': 'match_key,participant_id,puuid',
         'source_payloads': 'match_key,kind,route,payload_hash,fetched_at',
-        'accounts': '*', 'account_matches': '*', 'settings': '*',
-        # discovered only feeds coverage.missing through (account, status); attempts and
+        # Last login and active_account are collection state. Publication pins identities.
+        'accounts': 'account_key,platform,puuid,game_name,tag_line',
+        'account_matches': '*', 'settings': 'key,value',
+        # Coverage depends on pending IDs, not probe attempts. Attempts and
         # timestamps churn on every collection probe and would fake a data change.
-        'discovered': 'account_key,status',
+        'discovered': 'account_key,match_key,status',
     }
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True, timeout=15)) as db:
+        db.execute('PRAGMA mmap_size=5368709120')
         db.execute('BEGIN')
         schemas = dict(db.execute("SELECT name,sql FROM sqlite_master WHERE type='table'"))
         for table, columns in queries.items():
@@ -71,8 +73,9 @@ def database_signature(path):
             # Stable order independent of insertion order or SQLite query plans.
             names = [r[1] for r in db.execute('PRAGMA table_info(' + table + ')')]
             order = ','.join('"' + x + '"' for x in names) if columns == '*' else columns
-            for row in db.execute('SELECT ' + columns + ' FROM ' + table + ' ORDER BY ' + order):
-                h.update(json.dumps(row, ensure_ascii=False, default=str).encode() + b'\n')
+            predicate = " WHERE key='pilot_listing'" if table == 'settings' else ''
+            for row in db.execute('SELECT ' + columns + ' FROM ' + table + predicate + ' ORDER BY ' + order):
+                h.update(repr(row).encode() + b'\n')
         db.rollback()
     return h.hexdigest()
 
@@ -117,7 +120,9 @@ def data_outputs(root):
     root = Path(root)
     front = location('frontend', root)
     baseline = root / 'data/haido-baseline-v4.json'
-    return [tree_hash(front / 'public/api'), tree_hash(front / 'public/matches'),
+    # Intel is refreshed independently. It still participates in the complete release digest.
+    return [tree_hash(front / 'public/api', lambda p: p.parts[0] != 'version-intel'),
+            tree_hash(front / 'public/matches'),
             file_hash(baseline) if baseline.exists() else 'missing-baseline',
             file_hash(root / 'data/haido-weekly-calibration-v04.json') if (root / 'data/haido-weekly-calibration-v04.json').exists() else 'missing-weekly-calibration',
             file_hash(root / 'work/build/snapshot.full.json'), file_hash(root / 'haido/haido_scores_lp.json'),
@@ -131,6 +136,7 @@ def validation_code_inputs(root, front, node_version):
     # share/*.js are generated from lib/*.ts during the build; their source is
     # already included, so own generated writes are not concurrent source edits.
     parts = [frontend_inputs(front, node_version, generated=False),
+             file_hash(front / 'prepare-match-details.py') if (front / 'prepare-match-details.py').exists() else 'missing',
              file_hash(root / 'haido/rating_lp.py'),
              tree_hash(root / 'app', lambda p: selected(p) and p.suffix in ('.py', '.json')),
              tree_hash(root / 'scripts', selected),
@@ -153,7 +159,8 @@ def validation_code_inputs(root, front, node_version):
 
 def validation_inputs(root, front, node_version, data_key=None):
     # Documentation can be filled in after validation. Never trust counts/mtime.
-    parts = [data_inputs(root) if data_key is None else data_key, validation_code_inputs(root, front, node_version)]
+    parts = [data_inputs(root) if data_key is None else data_key, validation_code_inputs(root, front, node_version),
+             tree_hash(Path(front) / 'public/api/version-intel')]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 

@@ -118,6 +118,27 @@ class InputBoundaryTests(unittest.TestCase):
             self.assertEqual(data,release_inputs.data_inputs(root))
             self.assertNotEqual(validation,release_inputs.validation_inputs(root,front,'v22'))
 
+    def test_intel_invalidates_release_only_and_corrupt_pack_invalidates_data(self):
+        with tempfile.TemporaryDirectory() as folder, patch('release_inputs.database_signature', return_value='db'):
+            root = Path(folder)
+            front = self.fixture(root)
+            intel = front / 'public/api/version-intel'
+            intel.mkdir(parents=True)
+            pack = front / 'public/matches/pack-1.json'
+            pack.parent.mkdir()
+            for name in ('work/build/snapshot.full.json','work/build/cache/details.bundle.json','haido/haido_scores_lp.json'):
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                (root/name).write_text('{}')
+            pack.write_text('aa')
+            (intel/'one.json').write_text('aa')
+            before = release_inputs.data_inputs(root), release_inputs.data_outputs(root)
+            release = release_inputs.validation_inputs(root, front, 'v22')
+            (intel/'one.json').write_text('bb')
+            self.assertEqual(before, (release_inputs.data_inputs(root), release_inputs.data_outputs(root)))
+            self.assertNotEqual(release, release_inputs.validation_inputs(root, front, 'v22'))
+            pack.write_text('bb')
+            self.assertNotEqual(before[1], release_inputs.data_outputs(root))
+
     def test_css_does_not_rebuild_data_but_data_algorithm_changes_do(self):
         with tempfile.TemporaryDirectory() as folder, patch('release_inputs.database_signature',return_value='database'):
             root=Path(folder); front=self.fixture(root)

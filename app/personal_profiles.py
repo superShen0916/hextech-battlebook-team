@@ -5,6 +5,7 @@ Only whitelisted views leave this module; account identifiers stay local.
 """
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -76,38 +77,67 @@ def _read_archive(path, expected):
         connection.close()
 
 
-def attach_personal_profiles(snapshot, directory, owner_records, ratings=None, cache=None):
-    from public_site import _view, _reports_for, _teammates_for, compact_public_snapshot
-    from companions import _context
-    from hexdata import rating_for
+def _archive_inputs(path):
+    """Read compact source versions once, before loading anyone's full history."""
+    from collections import defaultdict
+    versions = defaultdict(list)
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=15)) as db:
+        db.execute('PRAGMA mmap_size=5368709120')
+        db.execute('BEGIN')
+        listing = db.execute("SELECT value FROM settings WHERE key='pilot_listing'").fetchone()
+        for key, identity, name in db.execute('SELECT account_key, puuid, game_name FROM accounts'):
+            versions[identity].append((key, name, listing))
+        for identity, mid in db.execute("""SELECT a.puuid,d.match_key FROM discovered d
+                JOIN accounts a USING(account_key) WHERE d.status!='complete' ORDER BY d.match_key"""):
+            versions[identity].append(mid)
+        for identity, *row in db.execute("""SELECT a.puuid, m.match_key, m.payload_hash, m.stats_eligible,
+                    m.started_ms, m.queue_id, m.game_mode, s.route, s.payload_hash, s.fetched_at
+                FROM account_matches am JOIN accounts a USING(account_key) JOIN matches m USING(match_key)
+                LEFT JOIN source_payloads s ON s.match_key=m.match_key AND s.kind='summary'
+                ORDER BY m.match_key,s.route"""):
+            versions[identity].append(row)
+    return versions
 
+
+def _project_archive(source, owner_records, ratings, public_profiles):
+    identity = source['expected_puuid']
+    account, records, coverage = _read_archive(source['path'], identity)
+    # Reuse previously saved matches even when upstream history has a shorter window.
+    merged = {}
+    for match in owner_records + records:
+        player = next((p for p in match.get('participants', []) if p.get('puuid') == identity), None)
+        if player:
+            merged[match['match_key']] = {**match, 'self': player}
+    games = sorted(_clean_records(list(merged.values())),
+                   key=lambda m: (m.get('started_ms') or 0, m['match_key']), reverse=True)
+    listed = coverage.pop('_listed_ids')
+    pending = coverage.pop('_pending_ids')
+    saved_ids = {m['match_key'] for m in games}
+    coverage['missing'] = len(set(listed or pending) - saved_ids)
+    if listed:
+        coverage['available_saved'] = len(set(listed) & saved_ids)
+    if not games or any(m['self']['puuid'] != identity for m in games):
+        raise ValueError('empty_or_mixed_personal_archive')
+    return _build_profile(source, account, games, coverage, ratings, public_profiles)
+
+
+def attach_personal_profiles(snapshot, directory, owner_records, ratings=None, cache=None):
     sources = profile_sources(directory)
     if not sources:
         return snapshot
     players = []
     public_profiles = {source['expected_puuid']: source['id'] for source in sources}
+    if cache:
+        from match_policy import exclusions
+        versions = {path: _archive_inputs(path) for path in {s['path'] for s in sources}}
+        rules = exclusions()
     for source in sources:
         identity = source['expected_puuid']
-        account, records, coverage = _read_archive(source['path'], identity)
-        # Reuse previously saved matches even when upstream history has a shorter window.
-        merged = {}
-        for match in owner_records + records:
-            player = next((p for p in match.get('participants', []) if p.get('puuid') == identity), None)
-            if player:
-                merged[match['match_key']] = {**match, 'self': player}
-        games = sorted(_clean_records(list(merged.values())),
-                       key=lambda m: (m.get('started_ms') or 0, m['match_key']), reverse=True)
-        listed = coverage.pop('_listed_ids')
-        pending = coverage.pop('_pending_ids')
-        saved_ids = {m['match_key'] for m in games}
-        coverage['missing'] = len(set(listed or pending) - saved_ids)
-        if listed:
-            coverage['available_saved'] = len(set(listed) & saved_ids)
-        if not games or any(m['self']['puuid'] != identity for m in games):
-            raise ValueError('empty_or_mixed_personal_archive')
-        compute = lambda: _build_profile(source, account, games, coverage, ratings, public_profiles)
+        shared = [m for m in owner_records if any(p.get('puuid') == identity for p in m['participants'])]
+        def compute():
+            return _project_archive(source, shared, ratings, public_profiles)
         if cache:
-            inputs = [source['id'], identity, account.get('game_name'), games, coverage, ratings, public_profiles]
+            inputs = [source['id'], identity, versions[source['path']][identity], shared, ratings, public_profiles, rules]
             players.append(cache.get_or_compute('profile:' + source['id'], inputs, compute))
         else:
             players.append(compute())

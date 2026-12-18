@@ -45,7 +45,10 @@ class IncrementalReleaseTests(unittest.TestCase):
                 with patch.object(sys, 'argv', argv), redirect_stdout(io.StringIO()):
                     mod.main()
                 return json.loads(output.read_text())
-            self.assertEqual(run(root / 'original.json', []), run(root / 'bulk.json', ['--bundle', str(bundle)]))
+            expected = run(root / 'bulk.json', ['--bundle', str(bundle)])
+            self.assertEqual(run(root / 'original.json', []), expected)
+            (matches / 'pack-1.json').write_text(json.dumps(details))
+            self.assertEqual(run(root / 'packed.json', []), expected)
 
     def test_projection_cache_reuses_unchanged_players_but_invalidates_games_policy_and_code(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,6 +95,24 @@ class IncrementalReleaseTests(unittest.TestCase):
             self.assertNotEqual(key, frontend_inputs(front, 'v23'))
             (front / 'dist/index.html').write_text('tampered')
             self.assertFalse(can_reuse_frontend(receipt, key, front / 'dist'))
+
+    def test_account_poll_does_not_change_the_battle_data_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'poll.sqlite'
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE accounts(account_key,platform,puuid,game_name,tag_line,last_seen)')
+                db.execute("INSERT INTO accounts VALUES('a','p','u','user','tag',1)")
+                db.execute('CREATE TABLE settings(key,value)')
+                db.execute("INSERT INTO settings VALUES('active_account','one')")
+                db.commit()
+                original = database_signature(path)
+                db.execute('UPDATE accounts SET last_seen=2')
+                db.execute("UPDATE settings SET value='two'")
+                db.commit()
+                self.assertEqual(original, database_signature(path))
+                db.execute("UPDATE accounts SET game_name='other'")
+                db.commit()
+                self.assertNotEqual(original, database_signature(path))
 
     def test_sqlite_wal_updates_invalidate_even_when_main_file_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -183,16 +204,20 @@ class IncrementalReleaseTests(unittest.TestCase):
                     mod.prepare(full, incremental=True)
                 return json.loads(stream.getvalue().splitlines()[-1])
             self.assertEqual(run()['rebuilt_matches'], 1)
-            expected = (front / 'public/matches' / (mid + '.json')).read_bytes()
+            expected = (front / 'public/matches' / 'pack-0.json').read_bytes()
+            index = json.loads((front / 'public/matches/index.json').read_bytes())
+            self.assertEqual(index['profiles']['alice'][mid]['pack'], 'pack-0')
+            self.assertEqual(mod.pack_name(7200000), 'pack-1')
+            self.assertEqual(json.loads(expected)[mid]['id'], mid)
             self.assertEqual(run()['reused_matches'], 1)
-            self.assertEqual(expected, (front / 'public/matches' / (mid + '.json')).read_bytes())
+            self.assertEqual(expected, (front / 'public/matches' / 'pack-0.json').read_bytes())
             raw['participants'][0]['totalDamageDealtToChampions'] = 9999
             raw_path.write_text(json.dumps(raw))
             self.assertEqual(run()['rebuilt_matches'], 1)
             p['recent'][0]['stats_eligible'] = False
             self.assertEqual(run()['rebuilt_matches'], 1)
-            detail_path = front / 'public/matches' / (mid + '.json')
-            self.assertIsNone(json.loads(detail_path.read_text())['players'][0]['performance'])
+            detail_path = front / 'public/matches' / 'pack-0.json'
+            self.assertIsNone(json.loads(detail_path.read_text())[mid]['players'][0]['performance'])
             detail_path.write_text('{}')
             self.assertEqual(run()['rebuilt_matches'], 1)
 

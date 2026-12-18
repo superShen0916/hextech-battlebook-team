@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
-from match_policy import apply_policy
+from match_policy import apply_policy, exclusions
 from project_paths import DATABASE
 
 DATABASES = [DATABASE]
@@ -39,9 +39,10 @@ def reconcile(path, apply=False):
         AND (SELECT count(*) FROM participants q WHERE q.match_key=m.match_key AND q.puuid=a.puuid)=1
         AND NOT EXISTS (SELECT 1 FROM account_matches am WHERE am.account_key=a.account_key AND am.match_key=m.match_key)'''))
     updates = []
+    rules = exclusions()
     for row in db.execute('SELECT match_key,payload,stats_eligible FROM matches'):
         old = json.loads(row['payload'])
-        value = apply_policy(dict(old))
+        value = apply_policy(dict(old), rules)
         if value != old or bool(row['stats_eligible']) != bool(value['stats_eligible']):
             payload = json.dumps(value, ensure_ascii=False, sort_keys=True)
             updates.append((int(value['stats_eligible']), payload, hashlib.sha256(payload.encode()).hexdigest(), row['match_key']))

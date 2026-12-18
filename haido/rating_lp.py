@@ -456,13 +456,12 @@ def main() -> int:
     snap = json.loads(args.snapshot.read_text(encoding='utf-8'))
     names = {p['id']: p['name'] for p in snap.get('players') or []}
 
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    from detail_bundle import directory_details, load_bundle
     if args.bundle:
-        sys.path.insert(0, str(ROOT / 'scripts'))
-        from detail_bundle import load_bundle
         details = load_bundle(args.bundle, snap['build_id']).values()
     else:
-        details = (json.loads(path.read_text(encoding='utf-8'))
-                   for path in sorted(args.matches.glob('m-*.json')))
+        details = directory_details(args.matches)
 
     games = collections.defaultdict(list)
     match_ids = collections.defaultdict(list)

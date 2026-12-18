@@ -30,6 +30,9 @@ def eligible_matches(snapshot):
 
 def match_details(snapshot, details=None, match_dir=MATCHES):
     """对局 id → 明细；已有 bundle 时只挑这次需要的，不再重复读盘。"""
+    if details is None and any(Path(match_dir).glob('pack-*.json')):
+        from detail_bundle import directory_details
+        details = {row['id']: row for row in directory_details(match_dir)}
     if details is not None:
         return {mid: details[mid] for mid in sorted(eligible_matches(snapshot))}
     return {mid: json.loads((Path(match_dir) / (mid + '.json')).read_text(encoding='utf-8'))
@@ -80,10 +83,12 @@ def week_roided(snapshot, details, as_of_ms, limit=3):
 
 def recap_rows(snapshot, match_dir=MATCHES, details=None):
     eligible = eligible_matches(snapshot)
+    if details is None:
+        details = match_details(snapshot, match_dir=match_dir)
     known = {p['id'] for p in snapshot['players']}
     rows = []
     for mid in sorted(eligible):
-        detail = details[mid] if details is not None else json.loads((Path(match_dir) / (mid + '.json')).read_text(encoding='utf-8'))
+        detail = details[mid]
         # One row per team: friends facing each other must never become teammates.
         for team in (100, 200):
             members = [p for p in detail['players'] if p.get('profile_id') in known and p['team'] == team]

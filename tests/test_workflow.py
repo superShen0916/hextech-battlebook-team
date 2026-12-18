@@ -101,8 +101,9 @@ class ReceiptTests(unittest.TestCase):
             data = {
                 'index.html':'<script src="/assets/main.js"></script>', 'intel.html':'', 'share/index.html':'',
                 'assets/main.js':'main', 'assets/lazy.js':'lazy',
-                'api/snapshot.json':json.dumps({'players':[{'detail_url':'/api/full.json','summary':{'games':42}}],
+                'api/snapshot.json':json.dumps({'players':[{'id':'alice','detail_url':'/api/full.json','summary':{'games':42}}],
                                                 'achievements_url':'/api/hall.json'}),
+                'matches/index.json':json.dumps({'profiles':{'alice':{'m-abc':{'pack':'pack-23'}}}}),
                 'api/full.json':json.dumps({'recent':[{'id':'m-abc'}]}),
                 'api/recaps/index.json':json.dumps({'nights':[{'date':'2026-10-24'}]}),
             }
@@ -111,7 +112,7 @@ class ReceiptTests(unittest.TestCase):
             paths = workflow.online_paths(base)
             self.assertIn('assets/lazy.js', paths)
             self.assertIn('api/full.json', paths)
-            self.assertIn('matches/m-abc.json', paths)
+            self.assertIn('matches/pack-23.json', paths)
             self.assertIn('api/recaps/nights/2026-10-24.json', paths)
 
     def test_real_timed_out_child_is_terminated(self):

@@ -3,8 +3,8 @@ import type {Profile,Match,Dictionaries} from './App';
 import {Portrait,type Visuals} from './experience';
 type Person=Match['player']&{slot:number;team:number;name:string;profile_id:string|null;shield?:number|null;items:(number|null)[]};
 type Detail={id:string;started_ms:number;duration:number;players:Person[];performance?:{version:string;available:boolean;reason:string|null}};
-type MatchIndex={profiles:Record<string,Record<string,{file:string;slot:number}>>};
-type ProfileIndex=Record<string,{file:string;slot:number}>;
+type MatchIndex={profiles:Record<string,Record<string,{file:string;slot:number;pack:string}>>};
+type ProfileIndex=Record<string,{file:string;slot:number;pack:string}>;
 // 按玩家缓存：全量 index 有 880KB，取自己那份通常只有几十 KB
 const indexCache=new Map<string,Promise<ProfileIndex>>();
 async function loadIndex(id:string,revision=''):Promise<ProfileIndex>{
@@ -27,8 +27,8 @@ export default function MatchRoster({profile,match,profiles,visuals,dictionary,o
   const load=async()=>{try{
    const index=await loadIndex(profile.id,profile.detail_url),entry=index[match.id];
    if(!entry){if(current)setState('missing');return;}
-   if(!/^m-[a-f0-9]{20}$/.test(entry.file))throw Error('invalid_reference');
-   const response=await fetch('/matches/'+entry.file+'.json',{cache:'no-store',signal:abort.signal});if(!response.ok)throw Error('read_failed');const detail=await response.json() as Detail;
+   if(!/^m-[a-f0-9]{20}$/.test(entry.file)||!/^pack-\d+$/.test(entry.pack))throw Error('invalid_reference');
+   const response=await fetch('/matches/'+entry.pack+'.json',{cache:'no-store',signal:abort.signal});if(!response.ok)throw Error('read_failed');const detail=(await response.json() as Record<string,Detail>)[entry.file];
    const player=detail.players?.find(p=>p.slot===entry.slot),teams=new Map<number,number>();for(const p of detail.players||[])teams.set(p.team,(teams.get(p.team)||0)+1);
    if(detail.id!==entry.file||detail.started_ms!==match.started_ms||detail.duration!==match.duration||detail.players.length!==10||new Set(detail.players.map(p=>p.slot)).size!==10||teams.size!==2||[...teams.values()].some(v=>v!==5)||!player||(['champion_id','kills','deaths','assists','win'] as const).some(k=>(player[k]??null)!==(match.player[k]??null)))throw Error('match_mismatch');
    if(current){setData({detail,slot:entry.slot});setState('ready');}
