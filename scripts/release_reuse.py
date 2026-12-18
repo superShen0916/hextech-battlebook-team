@@ -4,7 +4,7 @@ import os
 import shutil
 import uuid
 from pathlib import Path
-from release_files import file_hash, tree_hash
+from release_files import file_hash, tree_hash, inspect_tree
 from release_inputs import (is_dataset, frontend_inputs, database_signature,
                             rating_week, data_inputs, data_outputs)
 
@@ -25,21 +25,13 @@ def can_reuse_frontend(receipt, inputs, dist):
 def assemble_data_release(dist, public, target):
     """Refresh the fixed inactive slot without mutating the active release."""
     dist, public, target = map(Path, (dist, public, target))
-    sources = {}
-    for source in dist.rglob('*'):
-        rel = source.relative_to(dist)
-        if source.is_file() and not is_dataset(rel):
-            sources[rel.as_posix()] = source
-    for name in ('api', 'matches'):
-        for source in (public / name).rglob('*'):
-            if not source.is_file():
-                continue
-            rel = source.relative_to(public)
-            sources[rel.as_posix()] = source
-    return mirror_slot(target, sources)
+    shell = inspect_tree(dist, lambda p: not is_dataset(p))
+    data = inspect_tree(public, is_dataset)
+    sources = {name: tree.root / name for tree in (shell, data) for name in tree.files}
+    return mirror_slot(target, sources, hashes={**shell.files, **data.files})
 
 
-def mirror_slot(target, sources, generated=()):
+def mirror_slot(target, sources, generated=(), *, hashes=None):
     """Atomic file replacements also detach legacy hard links safely.
 
     Only obsolete files in the inactive slot are removed. No whole directory
@@ -55,12 +47,12 @@ def mirror_slot(target, sources, generated=()):
         path = Path(rel)
         if path.is_absolute() or '..' in path.parts or not path.parts:
             raise RuntimeError('unsafe_candidate_file:' + str(rel))
-    for path in target.rglob('*'):
-        if path.is_symlink() or getattr(path, 'is_junction', lambda: False)():
-            raise RuntimeError('unsafe_candidate_link:' + str(path))
+    # Old per-match files are removed during the one-time packed format upgrade.
+    # Don't read their contents just to discard them.
+    current = inspect_tree(target, lambda p: p.as_posix() in expected)
     for rel, source in sources.items():
         source, dest = Path(source), target / rel
-        if dest.is_file() and file_hash(source) == file_hash(dest):
+        if rel in current.files and (hashes[rel] if hashes is not None else file_hash(source)) == current.files[rel]:
             if is_dataset(Path(rel)):
                 stats['reused_data_files'] += 1
             continue
@@ -76,12 +68,14 @@ def mirror_slot(target, sources, generated=()):
     for rel in generated:
         if not (target / rel).is_file():
             raise RuntimeError('missing_generated_shell:' + rel)
-    for path in target.rglob('*'):
-        if path.is_file() and path.relative_to(target).as_posix() not in expected:
-            path.unlink()
-    for path in sorted(target.rglob('*'), key=lambda p: len(p.parts), reverse=True):
-        if path.is_dir() and not any(path.iterdir()):
-            path.rmdir()
+    for directory, _, filenames in os.walk(target, topdown=False):
+        base = Path(directory)
+        for filename in filenames:
+            path = base / filename
+            if path.relative_to(target).as_posix() not in expected:
+                path.unlink()
+        if base != target and not any(base.iterdir()):
+            base.rmdir()
     return stats
 
 

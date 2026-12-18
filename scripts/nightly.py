@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -130,16 +129,16 @@ def intel_fingerprint():
     a stable digest, so a first-time refresh counts as a change.
     """
     folder = ROOT / 'work/players-preview-20261022/public/api/version-intel'
-    digest = hashlib.sha256()
+    from release_files import tree_hash
     try:
-        paths = sorted(p for p in folder.rglob('*') if p.is_file())
-        for path in paths:
-            digest.update(path.relative_to(folder).as_posix().encode('utf-8'))
-            digest.update(b'\0')
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
+        return tree_hash(folder)
     except OSError:
         return None
-    return digest.hexdigest()
+
+
+def week_changed(result):
+    end = result.get('rating_week_end_ms')
+    return isinstance(end, int) and int(now().timestamp() * 1000) >= end
 
 
 def retired_builds():
@@ -220,7 +219,11 @@ def main():
         intel = run(ROOT / 'scripts/sync_version_intel.py', ['--all'], INTEL_TIMEOUT)
         intel['ok'] = intel['exit'] == 0
         intel_after = intel_fingerprint()
-        intel['changed'] = bool(intel['ok'] and intel_before and intel_after and intel_before != intel_after)
+        # Compare with the last successful data build as well, so a failed
+        # build can be retried even if tonight's refresh was identical.
+        previous = read_json(RESULT, {}) or {}
+        intel['changed'] = bool(intel['ok'] and intel_after and
+                                (intel_before != intel_after or previous.get('intel_sha256', intel_after) != intel_after))
         report['intel'] = intel
         if not intel['ok']:
             report['reasons'].append('intel_refresh_failed')
@@ -243,7 +246,8 @@ def main():
         blocked = collect.get('attempted') and not collect.get('ok') and not args.build_anyway
         client_online = bool(report['client'].get('online'))
         intel_updated = bool((report.get('intel') or {}).get('changed'))
-        if not args.skip_collect and not client_online and not intel_updated:
+        new_week = week_changed(previous)
+        if not args.skip_collect and not client_online and not intel_updated and not new_week:
             report['build'] = {'attempted': False, 'reason': 'client_not_running_and_intel_unchanged'}
             report['reasons'].append('client_not_logged_in')
         elif blocked:
@@ -251,9 +255,7 @@ def main():
             report['reasons'].append('build_skipped_after_collect_failure')
         else:
             if not client_online and not args.skip_collect:
-                # Only reachable when the intel refresh changed content: rebuild the
-                # published data without touching personal records.
-                report['reasons'].append('intel_only_build')
+                report['reasons'].append('week_rollover' if new_week else 'intel_only_build')
             build = {'attempted': True}
             build.update(run(BUILD_ENTRY, ['--data-only', '--sync'], BUILD_TIMEOUT))
             build['ok'] = build['exit'] == 0

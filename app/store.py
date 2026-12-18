@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import time
 from core import SourceError, scrub, utc_now
-from match_policy import apply_policy
+from match_policy import apply_policy, exclusions
 
 
 def _lock_conflict(error):
@@ -196,8 +196,9 @@ class Store:
                    ORDER BY m.started_ms DESC'''
         with self.connect() as db:
             records = [json.loads(row['payload']) for row in db.execute(query, (account['account_key'], cutoff))]
+        rules = exclusions()
         for match in records:
-            apply_policy(match)
+            apply_policy(match, rules)
             match['self'] = next(p for p in match['participants'] if p['puuid'] == account['puuid'])
         return [m for m in records if (not champion or m['self']['champion_id'] == champion)
                 and (not patch or '.'.join(m['patch'].split('.')[:2]) == patch)]

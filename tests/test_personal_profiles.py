@@ -32,6 +32,25 @@ class PersonalProfileTests(unittest.TestCase):
         (Path(directory) / 'public-profiles.json').write_text(json.dumps(config), encoding='utf-8')
         return owner, store
 
+    def test_profile_hit_avoids_loading_history_and_new_game_matches_full_projection(self):
+        from build_cache import ProjectionCache
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            owner, store = self.setup_archive(directory)
+            cache = ProjectionCache(Path(directory) / 'cache', 'v1')
+            def load(using):
+                return attach_personal_profiles({}, directory, owner, cache=using)['players']
+            original = load(cache)
+            with patch('personal_profiles._read_archive', side_effect=AssertionError('history reread')):
+                self.assertEqual(load(cache), original)
+            event = game(60)
+            event['self'] = event['participants'][1]
+            store.put('TEST:ALLY-A', event)
+            added = load(cache)
+            self.assertEqual(added[0]['coverage']['saved'], original[0]['coverage']['saved'] + 1)
+            self.assertEqual(added, load(None))
+            self.assertEqual((cache.hits, cache.misses), (1, 2))
+
     def test_independent_games_union_cached_history_and_relation_ids_are_safe(self):
         with tempfile.TemporaryDirectory() as directory:
             owner, _ = self.setup_archive(directory)

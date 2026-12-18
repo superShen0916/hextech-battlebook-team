@@ -158,6 +158,12 @@ class TencentEquipmentTests(unittest.TestCase):
             self.assertEqual(cached.read_bytes(), original)
             published = (output / 'tencent-equipment.json').read_bytes()
             self.assertEqual(json.loads(published)['heroes'][0]['stats_date'], '2026-10-31')
+            raw['retrieved_at'] = '2026-12-01T00:00:00Z'
+            cached.write_text(json.dumps(raw), encoding='utf-8')
+            augments = (output / 'tencent-augments.json').read_bytes()
+            equipment.refresh(cache, output, static, base, offline=True)
+            self.assertEqual((output / 'tencent-equipment.json').read_bytes(), published)
+            self.assertEqual((output / 'tencent-augments.json').read_bytes(), augments)
             raw['heroes']['202'] = response(itemcore_json=None)
             cached.write_text(json.dumps(raw), encoding='utf-8')
             with patch.object(equipment, 'fetch', side_effect=AssertionError('network forbidden')), self.assertRaises(ValueError):

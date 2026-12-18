@@ -87,7 +87,7 @@ def make_plan(files, requested='auto'):
 
 
 def code_identity(node_version):
-    return validation_code_inputs(ROOT, FRONT, node_version)
+    return validation_code_inputs(ROOT, FRONT, node_version), tree_hash(FRONT / 'public/api/version-intel')
 
 
 def source_identity(node_version, data_key=None):
@@ -165,7 +165,9 @@ def online_paths(base):
     paths.add(snap['achievements_url'].lstrip('/'))
     full = json.loads((base / profile['detail_url'].lstrip('/')).read_text(encoding='utf-8'))
     if full.get('recent'):
-        paths.add('matches/' + full['recent'][0]['id'] + '.json')
+        index = json.loads((base / 'matches/index.json').read_bytes())
+        entry = index['profiles'][profile['id']][full['recent'][0]['id']]
+        paths.add('matches/' + entry['pack'] + '.json')
     recap = json.loads((base / 'api/recaps/index.json').read_text(encoding='utf-8'))
     if recap['nights']:
         paths.add('api/recaps/nights/' + recap['nights'][0]['date'] + '.json')

@@ -3,7 +3,9 @@
 An inventory is a snapshot of file bytes, not a promise based on size or mtime.
 Callers hold release.lock while reusing it. A later command always reads afresh.
 """
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+import stat
 from collections.abc import Mapping
 import hashlib
 import os
@@ -15,9 +17,14 @@ import uuid
 
 def file_hash(path):
     digest = hashlib.sha256()
-    with Path(path).open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b''):
+    with open(path, 'rb') as stream:
+        # Most release files are smaller than a pack. Avoid allocating a
+        # one-megabyte buffer on every read, including the final EOF probe.
+        size = 128 * 1024
+        while chunk := stream.read(size):
             digest.update(chunk)
+            if len(chunk) < size:
+                break
     return digest.hexdigest()
 
 
@@ -57,14 +64,28 @@ def inspect_tree(directory, select=lambda p: True, *, missing_ok=False):
         raise RuntimeError('release_tree_is_link:' + str(base))
     if not base.is_dir() and not missing_ok:
         raise RuntimeError('release_tree_missing:' + str(base))
+    def walk(parent, prefix):
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                name = prefix + entry.name
+                if entry.is_symlink() or (os.name == 'nt' and
+                        entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise RuntimeError('release_file_is_link:' + entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    yield from walk(entry.path, name + '/')
+                elif entry.is_file(follow_symlinks=False) and select(Path(name)):
+                    yield name, entry.path
+
+    pairs = list(walk(base, '')) if base.is_dir() else []
+    def batch(items):
+        return {name: file_hash(path) for name, path in items}
+    if len(pairs) < 96:
+        return FileTree(base, batch(pairs))
     files = {}
-    for path in sorted(base.rglob('*')):
-        relative = path.relative_to(base)
-        if _linked(path):
-            raise RuntimeError('release_file_is_link:' + str(path))
-        if path.is_file() and select(relative):
-            files[relative.as_posix()] = file_hash(path)
-    return FileTree(base.resolve(), files)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for group in pool.map(batch, (pairs[i:i+32] for i in range(0, len(pairs), 32))):
+            files.update(group)
+    return FileTree(base, files)
 
 
 def tree_hash(directory, select=lambda p: True):

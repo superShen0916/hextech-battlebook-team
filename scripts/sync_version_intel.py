@@ -47,6 +47,8 @@ def encode(value):
 
 
 def write(path, raw):
+    if path.is_file() and path.read_bytes() == raw:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_bytes(raw)
