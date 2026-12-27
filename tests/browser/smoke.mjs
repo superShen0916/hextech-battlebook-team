@@ -81,8 +81,8 @@ try {
       base = new URL('http://127.0.0.1:' + server.address().port + '/');
     } else {
       base = new URL(remote);
-      assert.equal(base.origin, 'https://hextech-battlebook.app.workbuddy.host');
-      assert.equal(base.searchParams.get('sharecode'), '7ZFAIH5YHV');
+      assert.equal(base.origin, 'https://hexbook.supershen.cn');
+      assert.equal(base.search, '');
     }
     function url(relative = '/', query = {}) {
       const result = new URL(relative, base);
@@ -334,7 +334,7 @@ try {
     assert.ok(await image.evaluate(el=>el.complete && el.naturalWidth===1080));
     const share = new URL(await page.getByRole('textbox',{name:'回顾分享链接'}).inputValue());
     assert.equal(share.searchParams.get('recap_date'), night.date);
-    if (remote) assert.equal(share.searchParams.get('sharecode'),'7ZFAIH5YHV');
+    if (remote) { assert.equal(share.origin, base.origin); assert.equal(share.searchParams.has('sharecode'), false); }
     await page.screenshot({path:path.join(out,'recap-share-320.png')});
     await page.keyboard.press('Escape');
     const team = nightGames.find(g=>g.members.length>=2).members.slice(0,2).map(m=>m.profile_id);

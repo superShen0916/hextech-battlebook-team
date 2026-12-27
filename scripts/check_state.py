@@ -29,10 +29,7 @@ RELEASE_RESULT = ROOT / "work" / "build" / "release-result.json"
 DB = ROOT / "data" / "mayhem.sqlite"
 BASELINE = ROOT / "data" / "haido-baseline-v4.json"
 RELEASE_DIR = ROOT / "outputs" / "public-site-20261022b"
-ONLINE_URL = (
-    "https://hextech-battlebook.app.workbuddy.host/api/manifest.json"
-    "?sharecode=7ZFAIH5YHV"
-)
+ONLINE_URL = "https://hexbook.supershen.cn/api/manifest.json"
 
 
 def sha256_file(path: Path) -> str:

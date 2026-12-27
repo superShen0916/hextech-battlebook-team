@@ -4,7 +4,7 @@
 
 面向《英雄联盟》海克斯大乱斗的战绩分析与对局回顾工具。通过个人档案、英雄数据、十人战报和多人回顾，查看每场对局的表现，追踪长期变化，也留住一起开黑的高光时刻。
 
-[在线体验](https://hextech-battlebook.app.workbuddy.host/?sharecode=7ZFAIH5YHV) · [快速开始](#快速开始) · [开发文档](docs/README.md) · [贡献指南](CONTRIBUTING.md)
+[在线体验](https://hexbook.supershen.cn/) · [快速开始](#快速开始) · [开发文档](docs/README.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 主要功能
 

@@ -63,7 +63,7 @@ TEAM_AGENTS = '''# AI开发约定
 
 ## 运行与验证
 
-使用项目根的统一入口：Workflow.cmd plan --files <文件>，修改后prepare；正式发布前ready，托管原WorkBuddy应用后online。Python回归使用Run-Python.cmd -m unittest discover -s tests -q。依赖、Node版本和浏览器检查由现有工具链定义，不另建平行入口。
+使用项目根的统一入口：Workflow.cmd plan --files <文件>，修改后prepare；正式发布前ready，部署至正式域名后online。Python回归使用Run-Python.cmd -m unittest discover -s tests -q。依赖、Node版本和浏览器检查由现有工具链定义，不另建平行入口。
 
 ## 数据边界
 
@@ -79,7 +79,7 @@ TEAM_AGENTS = '''# AI开发约定
 
 ## 部署与隐私
 
-正式站继续使用原WorkBuddy应用；本地构建或GitHub Release不代表上线。不创建替代正式站，不推GitHub Pages。发布流程见docs/TEAM-PUBLISHING.md。
+正式站为 https://hexbook.supershen.cn/；本地构建或GitHub Release不代表上线。不创建替代正式站，不推GitHub Pages。发布流程见docs/TEAM-PUBLISHING.md。
 
 打点在开发环境默认关闭，配置只存本机。访客记录、真实设备编号、恢复包和本机配置不入库、不随战绩Release分发；分析访问情况的功能应保留。
 
