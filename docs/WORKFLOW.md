@@ -7,7 +7,7 @@
 1. 阅读README、AGENTS及所改模块规范，检查Git状态，明确修改范围。
 2. 运行 `plan --files <文件>` 查看检查范围。
 3. 修改后运行 `prepare --files <文件>`，通过后提交PR并说明行为及验证结果。
-4. 发布维护者接收已审阅源码，执行 `ready`，托管原WorkBuddy应用后执行 `online`。
+4. 发布维护者接收已审阅源码，执行 `ready`，部署至正式域名后执行 `online`。
 
 ```powershell
 .\Workflow.cmd plan --files work/players-preview-20261022/src/Lobby.tsx

@@ -33,7 +33,7 @@ from public_site import _exclusive_lock
 
 BUILD = ROOT / 'work/build'
 RECEIPT = BUILD / 'workflow-receipt.json'
-ONLINE = 'https://hextech-battlebook.app.workbuddy.host/?sharecode=7ZFAIH5YHV'
+ONLINE = 'https://hexbook.supershen.cn/'
 SCOPES = {'docs': 0, 'frontend': 1, 'data': 2, 'pipeline': 3}
 FRONT_REL = FRONT.relative_to(ROOT).as_posix() + '/'
 
@@ -178,7 +178,7 @@ def audit_online(base=RELEASE):
     rows = []
     for rel in online_paths(base):
         request = urllib.request.Request(urllib.parse.urljoin(ONLINE, rel) +
-            '?sharecode=7ZFAIH5YHV&workflow=' + uuid.uuid4().hex,
+            '?workflow=' + uuid.uuid4().hex,
             headers={'User-Agent': 'BattlebookWorkflow', 'Cache-Control': 'no-cache'})
         with urllib.request.urlopen(request, timeout=30) as response:
             digest = hashlib.sha256(response.read()).hexdigest()
@@ -316,7 +316,7 @@ def main():
     print(('WORKFLOW_READY' if report['ready'] else 'WORKFLOW_OK') if report['ok'] else 'WORKFLOW_NOT_READY',
           str(output / 'result.json'), flush=True)
     if report['ready'] and args.action != 'online':
-        print('Hosting still requires publishing the existing WorkBuddy app; then run Workflow.cmd online.', flush=True)
+        print('Hosting still requires deploying the verified release to hexbook.supershen.cn; then run Workflow.cmd online.', flush=True)
     return 0 if report['ok'] else 1
 
 

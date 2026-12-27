@@ -45,7 +45,7 @@
 
 构建链为完整快照、十人明细、评分、注入、回顾/周报、成就、分片、数据门禁及前端。`work/build/snapshot.full.json` 是完整输入，`public/api/snapshot.json` 是网页摘要，二者不可互相替代。所有玩家保留完整已收录历史。
 
-恢复前停止写入，校验ZIP成员哈希、SQLite完整性和外键，同时恢复匹配的身份配置、基准与标尺。正常恢复目标仍是唯一运行库。网站回滚通过原发布目录和原应用执行，详见[维护指南](MAINTENANCE.md)。
+恢复前停止写入，校验ZIP成员哈希、SQLite完整性和外键，同时恢复匹配的身份配置、基准与标尺。正常恢复目标仍是唯一运行库。网站回滚通过杭州服务器已验证的发布目录执行，详见[维护指南](MAINTENANCE.md)。
 ## 排位段位参考
 
 `data/ranked-bounds.json` 是排位下界的构建输入，由 `scripts/build_ranked_bounds.py` 从一次性调查产物 `outputs/sgp-ranked-research-20261028/combined-ranks-43.json` 折出，按上站名单换成稳定公开 ID，只写 `solo`/`flex` 两个队列的当前段位与已知下界，不含 PUUID、原始 SGP 响应和赛季编号。`scripts/inject_ranked_bounds.py` 在评分注入之后把它写进完整快照的 `rank` 字段，`split_snapshot` 的摘要保留同一份，`verify_release` 核对摘要与分片一致。
