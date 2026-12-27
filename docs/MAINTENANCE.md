@@ -32,7 +32,9 @@
 
 手动回滚前核实 current 指向、另一目录的完整哈希和上次成功回执。由发布维护者在服务器执行接收脚本的 `rollback <目标槽>`，目标只能是已核实的 a 或 b。缺少可信上一版时，用已核验的恢复点和原发布流程重新部署。禁止凭 build_id 判定版本相同。
 
-回滚后核对 HTTPS、manifest、入口资源及代表数据与目标回执一致，用匹配该版本的发布机源码、产物和验收回执执行 `Workflow.cmd online`。记录实际版本，执行 `Run-Python.cmd scripts/check_state.py --online`，确认问题解决后再恢复自动发布。
+回滚后先核对 HTTPS 和目标版本。源码、数据指纹、评分周和回执仍完全匹配时，按常规流程执行 `Workflow.cmd online`。跨周或数据库已变化时，发布维护者改用发布机只读工具 `verify_history.py <目标版本成功的 online 运行 ID>`。工具从该次 online 回执定位关联的 prepare 回执，检查服务器当前目录的完整 SHA256，再按历史 online-hashes.json 核对公网入口、脚本、样式、manifest、代表数据与 build_id，执行三种宽度的线上浏览器检查，最后复核服务器目录。它不会改写发布标记或回执。缺少历史证据或任一检查失败时保持暂停，不能覆盖现役数据库、修改评分周或补造回执。
+
+记录实际线上版本及当前本机构建的差异，执行 `Run-Python.cmd scripts/check_state.py --online`。仅在状态核实且故障解决后恢复自动发布。
 
 ## 清理规则
 
